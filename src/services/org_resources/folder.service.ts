@@ -50,9 +50,14 @@ export const FolderService = {
     }),
 
  
-  share: (companyUid: string, folderUid: string, platform: string) =>
-    apiFetch(`/org-companies/${companyUid}/folders/${folderUid}/compartir`, {
-      method: "POST",
-      body: JSON.stringify({ platform }),
+  // 🌐 Plataformas donde se muestra (la lista completa reemplaza a la anterior)
+  updatePlatforms: (
+    companyUid: string,
+    folderUid: string,
+    platforms: string[],
+  ) =>
+    apiFetch(`/org-companies/${companyUid}/folders/${folderUid}/platforms`, {
+      method: "PUT",
+      body: JSON.stringify({ platforms }),
     }),
 };

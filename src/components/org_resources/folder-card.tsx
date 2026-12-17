@@ -1,9 +1,10 @@
 // src/components/org_resources/folder-card.tsx
 "use client";
 
+import { useState } from "react";
 import { Folder, MoreVertical, Pencil, Trash, Share2 } from "lucide-react";
 import { FolderDialog } from "./folder-dialog";
-import { toast } from "sonner";
+import { ShareFolderDialog } from "./share-folder-dialog";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -11,7 +12,9 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { SHARE_PLATFORMS } from "@/lib/share-platforms";
 
 export function FolderCard({
   folder,
@@ -24,8 +27,14 @@ export function FolderCard({
   onOpen: () => void;
   onRename: (folder: any, name: string) => Promise<void>;
   onDelete: (folder: any) => Promise<void>;
-  onShare: (folder: any, platform: string) => Promise<void>;
+  onShare: (folder: any, platforms: string[]) => Promise<void>;
 }) {
+  const [shareOpen, setShareOpen] = useState(false);
+
+  const sharedOn = SHARE_PLATFORMS.filter((platform) =>
+    folder.shared_platforms?.includes(platform.id),
+  );
+
   return (
     <div
       className="
@@ -46,6 +55,19 @@ export function FolderCard({
         <div className="flex flex-col">
           <span className="font-medium text-sm">{folder.name}</span>
           <span className="text-xs text-muted-foreground">Carpeta</span>
+          {sharedOn.length > 0 && (
+            <div className="mt-1 flex flex-wrap gap-1">
+              {sharedOn.map((platform) => (
+                <Badge
+                  key={platform.id}
+                  variant="outline"
+                  className={platform.badgeClass}
+                >
+                  {platform.label}
+                </Badge>
+              ))}
+            </div>
+          )}
         </div>
       </div>
 
@@ -74,21 +96,12 @@ export function FolderCard({
               </DropdownMenuItem>
             }
           />
-         <DropdownMenuItem
-            onClick={(e) => {
-              e.preventDefault(); // Evita que se cierre el menú abruptamente antes del toast
-              
-              toast.promise(onShare(folder, "yel_pro"), {
-                loading: "Compartiendo carpeta...",
-                success: "Carpeta compartida en YEL Pro exitosamente",
-                error: "Ocurrió un error al compartir la carpeta",
-              });
-            }}
-          >
-            <Share2 className="h-4 w-4 mr-2" />
-            Compartir en YEL Pro
-          </DropdownMenuItem>
 
+          {/* COMPARTIR */}
+          <DropdownMenuItem onSelect={() => setShareOpen(true)}>
+            <Share2 className="h-4 w-4 mr-2" />
+            Compartir en…
+          </DropdownMenuItem>
 
           {/* ELIMINAR */}
           <DropdownMenuItem
@@ -108,6 +121,14 @@ export function FolderCard({
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
+
+      {shareOpen && (
+        <ShareFolderDialog
+          folder={folder}
+          onSave={onShare}
+          onClose={() => setShareOpen(false)}
+        />
+      )}
     </div>
   );
 }

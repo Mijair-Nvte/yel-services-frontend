@@ -149,16 +149,21 @@ export function useResourceBrowser(params: {
     }
   };
 
-  const shareFolder = async (folder: any, platform: string) => {
-   
-    await FolderService.share(params.companyUid, folder.uid, platform);
+  // 🌐 definir en qué plataformas se muestra la carpeta
+  const shareFolder = async (folder: any, platforms: string[]) => {
+    const updated = await FolderService.updatePlatforms(
+      params.companyUid,
+      folder.uid,
+      platforms,
+    );
 
-
-    if (currentFolder) {
-      await openFolder(currentFolder);
-    } else {
-      await loadRoots();
-    }
+    setFolders((prev) =>
+      prev.map((f) =>
+        f.id === folder.id
+          ? { ...f, shared_platforms: updated.shared_platforms }
+          : f,
+      ),
+    );
   };
 
   useEffect(() => {

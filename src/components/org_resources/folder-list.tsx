@@ -14,7 +14,7 @@ export function FolderList({
   onOpen: (folder: any) => void;
   onRename: (folder: any, name: string) => Promise<void>;
   onDelete: (folder: any) => Promise<void>;
-  onShare: (folder: any, platform: string) => Promise<void>;
+  onShare: (folder: any, platforms: string[]) => Promise<void>;
 }) {
   if (!folders.length) {
     return (
