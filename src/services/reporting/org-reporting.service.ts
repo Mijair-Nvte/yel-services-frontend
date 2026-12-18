@@ -102,6 +102,26 @@ export interface InsuranceReportResponse {
   comparison: InsurancePeriodData | null;
 }
 
+export type RegistrationPlatform = "services" | "pro" | "investor" | "unassigned";
+
+export interface RegistrationsPeriodData {
+  label: string;
+  kpis: Record<"total" | RegistrationPlatform, number>;
+  trendChart: ({ name: string } & Record<RegistrationPlatform, number>)[];
+  users: {
+    id: number;
+    name: string;
+    email: string;
+    platform: RegistrationPlatform;
+    registered_at: string;
+  }[];
+}
+
+export interface RegistrationsReportResponse {
+  primary: RegistrationsPeriodData;
+  comparison: RegistrationsPeriodData | null;
+}
+
 export interface AiInsightsResponse {
   success: boolean;
   insights?: string;
@@ -195,6 +215,21 @@ export const OrgReportingService = {
     }
     const response = await apiFetch(`/org-companies/${workspaceUid}/reporting/insurance?${params.toString()}`);
     return response.data ? response.data : response;
+  },
+
+  getRegistrationsReport: async (
+    workspaceUid: string,
+    start: string,
+    end: string,
+    compareStart?: string | null,
+    compareEnd?: string | null
+  ): Promise<RegistrationsReportResponse> => {
+    const params = new URLSearchParams({ start, end });
+    if (compareStart && compareEnd) {
+      params.append("compare_start", compareStart);
+      params.append("compare_end", compareEnd);
+    }
+    return apiFetch(`/org-companies/${workspaceUid}/reporting/registrations?${params.toString()}`);
   },
 
   generateAiInsights: async (

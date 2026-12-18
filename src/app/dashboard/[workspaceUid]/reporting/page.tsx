@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useParams } from "next/navigation";
-import { BarChart3, Users, Ticket, Briefcase, ArrowRightLeft, Landmark, ShieldCheck } from "lucide-react";
+import { BarChart3, Users, Ticket, Briefcase, ArrowRightLeft, Landmark, ShieldCheck, UserPlus } from "lucide-react";
 import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
@@ -11,6 +11,7 @@ import { ContactsReport } from "@/components/reporting/contacts-report";
 import { SalesReport } from "@/components/reporting/sales-report";
 import { LoansReport } from "@/components/reporting/loans-report";
 import { InsuranceReport } from "@/components/reporting/insurance-report";
+import { RegistrationsReport } from "@/components/reporting/registrations-report";
 import { AiInsightsSidebar } from "@/components/reporting/ai-insights-sidebar";
 
 const getDynamicDateRange = () => {
@@ -121,6 +122,19 @@ export default function ReportingDashboardPage() {
             <h2 className="text-xl font-bold text-slate-800">Contactos y Leads</h2>
           </div>
           <ContactsReport workspaceUid={workspaceUid} start={start} end={end} isComparing={isComparing} compareStart={compareStart} compareEnd={compareEnd} />
+        </section>
+
+        {isComparing && <hr className="border-slate-200/60" />}
+
+        {/* USUARIOS REGISTRADOS */}
+        <section className="bg-white/40 p-5 rounded-2xl border border-slate-200/50 shadow-sm">
+          <div className="flex items-center gap-2 mb-6">
+            <div className="p-1.5 bg-rose-100 rounded-md text-rose-600">
+              <UserPlus className="h-5 w-5" />
+            </div>
+            <h2 className="text-xl font-bold text-slate-800">Usuarios registrados</h2>
+          </div>
+          <RegistrationsReport workspaceUid={workspaceUid} start={start} end={end} isComparing={isComparing} compareStart={compareStart} compareEnd={compareEnd} />
         </section>
 
         {isComparing && <hr className="border-slate-200/60" />}
