@@ -32,6 +32,7 @@ import {
   Calendar1,
   BadgeDollarSign,
   MessageCircleMore,
+  MessagesSquare,
   Package,
   Clock,
   ShieldCheck,
@@ -217,6 +218,12 @@ export function AppSidebar(props: React.ComponentProps<typeof Sidebar>) {
   ];
 
   const rawNavCourses = [
+    {
+      title: "Comunidad",
+      url: workspace ? `/dashboard/${workspace.uid}/community` : "#",
+      icon: MessagesSquare,
+      requiredPermission: "view_community",
+    },
     {
       title: "Cursos",
       url: workspace ? `/dashboard/${workspace.uid}/courses` : "#",

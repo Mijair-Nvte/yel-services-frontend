@@ -7,7 +7,11 @@ import {
   Megaphone,
   CheckCheck,
   Info,
+  UserPlus,
 } from "lucide-react";
+import { useState } from "react";
+import { useRouter } from "next/navigation";
+import { useWorkspaceStore } from "@/store/workspace.store";
 import { useNotifications } from "@/hooks/notifications/use-notifications";
 import { Button } from "@/components/ui/button";
 import {
@@ -59,6 +63,13 @@ const getNotificationUI = (type: string) => {
         bgColor: "bg-orange-100 dark:bg-orange-900/30",
         label: "Nuevo Aviso",
       };
+    case "community.join_request":
+      return {
+        icon: UserPlus,
+        color: "text-indigo-600",
+        bgColor: "bg-indigo-100 dark:bg-indigo-900/30",
+        label: "Solicitud de Comunidad",
+      };
     default:
       return {
         icon: Info,
@@ -70,11 +81,14 @@ const getNotificationUI = (type: string) => {
 };
 
 export function NotificationBell() {
+  const router = useRouter();
+  const [isOpen, setIsOpen] = useState(false);
+  const workspaceUid = useWorkspaceStore((state) => state.workspace?.uid);
   const { notifications, unreadCount, markAsRead, markAllAsRead } =
     useNotifications();
 
   return (
-    <DropdownMenu>
+    <DropdownMenu open={isOpen} onOpenChange={setIsOpen}>
       <DropdownMenuTrigger asChild>
         {/* BOTÓN TRIGGER ESTILO SAAS */}
         <button className="group relative flex items-center justify-center transition-all duration-200 hover:scale-105 active:scale-95 outline-none">
@@ -140,7 +154,15 @@ export function NotificationBell() {
                 return (
                   <div
                     key={n.id}
-                    onClick={() => isUnread && markAsRead(n.id)}
+                    onClick={() => {
+                      if (isUnread) markAsRead(n.id);
+                      if (n.type === "community.join_request" && workspaceUid) {
+                        setIsOpen(false);
+                        router.push(
+                          `/dashboard/${workspaceUid}/community/${n.data.group_uid}?tab=requests`,
+                        );
+                      }
+                    }}
                     className={cn(
                       "group flex items-start gap-4 border-b px-4 py-4 transition-all cursor-pointer last:border-0",
                       isUnread
