@@ -1,319 +1,201 @@
 "use client";
 
-import { useState, useMemo } from "react";
-import { useParams } from "next/navigation";
-import { SalesHeader } from "@/components/sales/sales-header";
-import { SalesTable } from "@/components/sales/sales-table";
-import { SaleSheet } from "@/components/sales/sale-sheet";
-import { useSales } from "@/hooks/sales/useSales";
-import { format, isWithinInterval, parseISO } from "date-fns";
+import { useMemo, useState } from "react";
+import { useParams, useSearchParams } from "next/navigation";
+import type { PaginationState } from "@tanstack/react-table";
+import { AlertCircle } from "lucide-react";
+import { ListState } from "@/components/community/list-state";
+import { DeleteSaleDialog } from "@/components/sales/delete-sale-dialog";
 import { EditSaleSheet } from "@/components/sales/edit-sale-sheet";
-import { DatePickerWithRange } from "@/components/ui/date-range-picker";
-import { DateRange } from "react-day-picker";
+import { ReportButtons } from "@/components/sales/report-buttons";
+import { SaleSheet } from "@/components/sales/sale-sheet";
+import { SalesAccess } from "@/components/sales/sales-access";
+import { getSalesColumns } from "@/components/sales/sales-columns";
+import { SalesFilters } from "@/components/sales/sales-filters";
+import { SalesSummary, TopServices } from "@/components/sales/sales-summary";
+import { SectionTabs } from "@/components/sales/section-tabs";
+import { DataTable } from "@/components/ui/data-table";
+import { Skeleton } from "@/components/ui/skeleton";
+import { searchDelay, useRemoteData } from "@/hooks/sales/use-remote-data";
 import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
-import { Button } from "@/components/ui/button";
-import { FileDown, FilterX, Loader2,FileSpreadsheet } from "lucide-react";
-import { SalesService } from "@/services/org_sales/sales.service";
+  SalesService,
+  type Sale,
+  type SaleFilters,
+} from "@/services/org_sales/sales.service";
+
+type Panel = { type: "view" | "edit" | "delete"; sale: Sale };
 
 export default function SalesPage() {
-  const params = useParams();
-  const workspaceUid = params.workspaceUid as string;
-
-  const { sales, isLoading, updateStatus,removeSale,editSaleDetails } = useSales(workspaceUid);
-
-  const [selectedSale, setSelectedSale] = useState<any>(null);
-  const [sheetOpen, setSheetOpen] = useState(false);
-
-  const [dateRange, setDateRange] = useState<DateRange | undefined>(undefined);
-  const [selectedSeller, setSelectedSeller] = useState<string>("all");
-  const [selectedStatus, setSelectedStatus] = useState<string>("all");
-
-  const [isExporting, setIsExporting] = useState(false);
-const [isExportingExcel, setIsExportingExcel] = useState(false);
-
-  const [editSaleTarget, setEditSaleTarget] = useState<any>(null);
-  const [editSheetOpen, setEditSheetOpen] = useState(false);
-
-  
-  const handleExportPDF = async () => {
-    if (filteredSales.length === 0) return; // No exportar si no hay nada en la tabla
-
-    try {
-      setIsExporting(true);
-
-      // Extraemos solo los IDs de las ventas filtradas actualmente
-      const saleIds = filteredSales.map((sale) => sale.id);
-
-      // Llamamos al servicio
-      const blob = await SalesService.exportPdf(workspaceUid, saleIds);
-
-      // Magia del navegador para descargar el blob
-      const url = window.URL.createObjectURL(blob);
-      const link = document.createElement("a");
-      link.href = url;
-
-      // Nombre del archivo dinámico
-      const fileName = `Reporte_${selectedSeller !== "all" ? "Vendedor" : "General"}_${format(new Date(), "ddMMyyyy")}.pdf`;
-      link.setAttribute("download", fileName);
-
-      document.body.appendChild(link);
-      link.click();
-      link.parentNode?.removeChild(link);
-      window.URL.revokeObjectURL(url);
-    } catch (error) {
-      console.error("Error al exportar:", error);
-      // Aquí podrías mostrar un toast de error
-    } finally {
-      setIsExporting(false);
-    }
-  };
-
-  const handleExportExcel = async () => {
-    if (filteredSales.length === 0) return;
-
-    try {
-      setIsExportingExcel(true);
-      const saleIds = filteredSales.map((sale) => sale.id);
-
-      const blob = await SalesService.exportExcel(workspaceUid, saleIds);
-
-      const url = window.URL.createObjectURL(blob);
-      const link = document.createElement("a");
-      link.href = url;
-
-      // Cambiamos la extensión a .xlsx
-      const fileName = `Reporte_${selectedSeller !== "all" ? "Vendedor" : "General"}_${format(new Date(), "ddMMyyyy")}.xlsx`;
-      link.setAttribute("download", fileName);
-
-      document.body.appendChild(link);
-      link.click();
-      link.parentNode?.removeChild(link);
-      window.URL.revokeObjectURL(url);
-    } catch (error) {
-      console.error("Error al exportar Excel:", error);
-    } finally {
-      setIsExportingExcel(false);
-    }
-  };
-
-  // --- EXTRAER VENDEDORES ÚNICOS PARA EL SELECT ---
-  const uniqueSellers = useMemo(() => {
-    const sellersMap = new Map();
-    sales.forEach((sale) => {
-      if (sale.seller) {
-        sellersMap.set(sale.seller.id, sale.seller.name);
-      }
-    });
-    return Array.from(sellersMap.entries()).map(([id, name]) => ({ id, name }));
-  }, [sales]);
-
-
-  const handleDeleteSale = async (saleId: number) => {
-  await removeSale(saleId);
-  setSheetOpen(false);
-  setSelectedSale(null);
-};
-
-  // --- LÓGICA DE FILTRADO ---
-  const filteredSales = useMemo(() => {
-    return sales.filter((sale) => {
-      // 1. Filtro por Vendedor
-      const matchSeller =
-        selectedSeller === "all" ||
-        sale.seller?.id?.toString() === selectedSeller;
-
-      // 2. Filtro por Estatus
-      const matchStatus =
-        selectedStatus === "all" || sale.commission_status === selectedStatus;
-
-      // 3. Filtro por Rango de Fecha
-      let matchDate = true;
-      if (dateRange?.from) {
-        // Tomamos la fecha de pago si ya está pagado, o la fecha de creación si está pendiente
-        // Esto cubre tu lógica de "reencuentro" de quincenas pasadas pagadas hoy
-        const targetDateStr =
-          sale.commission_status === "paid" && sale.seller_payout_date
-            ? sale.seller_payout_date
-            : sale.created_at;
-
-        const saleDate = parseISO(targetDateStr);
-        const fromDate = dateRange.from;
-        const toDate = dateRange.to || dateRange.from; // Si no hay 'to', buscamos solo el día 'from'
-
-        // Seteamos las horas para abarcar todo el día
-        fromDate.setHours(0, 0, 0, 0);
-        toDate.setHours(23, 59, 59, 999);
-
-        matchDate = saleDate >= fromDate && saleDate <= toDate;
-      }
-
-      return matchSeller && matchStatus && matchDate;
-    });
-  }, [sales, selectedSeller, selectedStatus, dateRange]);
-
-  const handleUpdateCommissionStatus = async (
-    saleId: number,
-    newStatus: string,
-    date: Date | null,
-    amount: number, // <--- AGREGAR ESTE PARÁMETRO
-  ) => {
-    const formattedDate = date ? format(date, "yyyy-MM-dd") : null;
-
-    // Pasamos el amount al hook
-    await updateStatus(saleId, newStatus, formattedDate, amount);
-
-    if (selectedSale && selectedSale.id === saleId) {
-      setSelectedSale({
-        ...selectedSale,
-        commission_status: newStatus,
-        seller_payout_date: formattedDate,
-        commission_amount: amount, // <--- ACTUALIZAR TAMBIÉN EL ESTADO LOCAL
-      });
-    }
-  };
-
-  const handleResetFilters = () => {
-    setDateRange(undefined);
-    setSelectedSeller("all");
-    setSelectedStatus("all");
-  };
-
-  if (isLoading) {
-    return (
-      <div className="flex justify-center items-center h-64 text-slate-500">
-        Cargando transacciones...
-      </div>
-    );
-  }
+  const { workspaceUid } = useParams<{ workspaceUid: string }>();
 
   return (
-    <div className="space-y-8 p-1">
-      <SalesHeader sales={filteredSales} />
+    <SalesAccess>
+      {(canManage) => (
+        <SalesPanel workspaceUid={workspaceUid} canManage={canManage} />
+      )}
+    </SalesAccess>
+  );
+}
 
-      <div className="space-y-4">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-          <h3 className="text-xl font-semibold text-slate-900">
-            Listado de Transacciones
-          </h3>
+function SalesPanel({
+  workspaceUid,
+  canManage,
+}: {
+  workspaceUid: string;
+  canManage: boolean;
+}) {
+  // Comisiones enlaza aquí con ?search= para abrir una venta concreta.
+  const initialSearch = useSearchParams().get("search") ?? "";
+  const [search, setSearch] = useState(initialSearch);
+  const [filters, setFilters] = useState<SaleFilters>({});
+  const [pagination, setPagination] = useState<PaginationState>({
+    pageIndex: 0,
+    pageSize: 20,
+  });
+  const [panel, setPanel] = useState<Panel | null>(null);
 
-         <div className="flex items-center gap-2">
-            <Button
-              className="bg-emerald-600 hover:bg-emerald-700 text-white"
-              onClick={handleExportExcel}
-              disabled={isExportingExcel || filteredSales.length === 0}
-            >
-              {isExportingExcel ? (
-                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-              ) : (
-                <FileSpreadsheet className="mr-2 h-4 w-4" />
-              )}
-              {isExportingExcel ? "Generando..." : "Exportar Excel"}
-            </Button>
+  const query = { ...filters, search: search.trim() };
+  const key = JSON.stringify([workspaceUid, query]);
+  const delay = searchDelay(query.search);
 
-            <Button
-              className="bg-indigo-600 hover:bg-indigo-700 text-white"
-              onClick={handleExportPDF}
-              disabled={isExporting || filteredSales.length === 0}
-            >
-              {isExporting ? (
-                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-              ) : (
-                <FileDown className="mr-2 h-4 w-4" />
-              )}
-              {isExporting ? "Generando..." : "Exportar PDF"}
-            </Button>
-          </div>
+  const sales = useRemoteData(
+    JSON.stringify([key, pagination]),
+    () =>
+      SalesService.list(
+        workspaceUid,
+        query,
+        pagination.pageIndex + 1,
+        pagination.pageSize,
+      ),
+    delay,
+  );
+  const summary = useRemoteData(
+    key,
+    () => SalesService.summary(workspaceUid, query),
+    delay,
+  );
+  const options = useRemoteData(workspaceUid, () =>
+    SalesService.options(workspaceUid),
+  );
+
+  const goToFirstPage = () =>
+    setPagination((current) => ({ ...current, pageIndex: 0 }));
+  const reload = async () => {
+    await Promise.all([sales.reload(), summary.reload()]);
+  };
+  const finish = async () => {
+    await reload();
+    setPanel(null);
+  };
+
+  const columns = useMemo(
+    () =>
+      getSalesColumns({
+        onView: (sale) => setPanel({ type: "view", sale }),
+        ...(canManage && {
+          onEdit: (sale: Sale) => setPanel({ type: "edit", sale }),
+          onDelete: (sale: Sale) => setPanel({ type: "delete", sale }),
+        }),
+      }),
+    [canManage],
+  );
+
+  return (
+    <div className="flex flex-col gap-6 p-4 pt-6 md:p-8">
+      <div className="flex flex-col justify-between gap-4 md:flex-row md:items-center">
+        <div className="flex flex-col gap-2">
+          <h1 className="text-3xl font-bold tracking-tight text-slate-900">
+            Ventas
+          </h1>
+          <p className="max-w-2xl text-muted-foreground">
+            Todas las ventas, directas o con vendedor. Los pagos a vendedores
+            están en Comisiones.
+          </p>
         </div>
-
-        {/* --- BARRA DE FILTROS --- */}
-        <div className="flex flex-wrap items-center gap-3 bg-slate-50 p-3 rounded-xl border border-slate-200/60">
-          <DatePickerWithRange date={dateRange} setDate={setDateRange} />
-
-          <Select value={selectedSeller} onValueChange={setSelectedSeller}>
-            <SelectTrigger className="w-[200px] bg-white">
-              <SelectValue placeholder="Vendedor" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">Todos los vendedores</SelectItem>
-              {uniqueSellers.map((s) => (
-                <SelectItem key={s.id} value={s.id.toString()}>
-                  {s.name}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-
-          <Select value={selectedStatus} onValueChange={setSelectedStatus}>
-            <SelectTrigger className="w-[180px] bg-white">
-              <SelectValue placeholder="Estatus" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">Todos los estatus</SelectItem>
-              <SelectItem value="paid">Pagados</SelectItem>
-              <SelectItem value="pending">Pendientes</SelectItem>
-            </SelectContent>
-          </Select>
-
-          {(dateRange ||
-            selectedSeller !== "all" ||
-            selectedStatus !== "all") && (
-            <Button
-              variant="ghost"
-              size="icon"
-              onClick={handleResetFilters}
-              className="text-slate-500 hover:text-rose-600"
-              title="Limpiar filtros"
-            >
-              <FilterX className="h-4 w-4" />
-            </Button>
-          )}
-        </div>
-
-        {/* --- TABLA (AHORA RECIBE filteredSales) --- */}
-        <SalesTable
-          sales={filteredSales}
-          onViewDetail={(sale: any) => {
-            setSelectedSale(sale);
-            setSheetOpen(true);
-            
-          }}
-          onEditDetail={(sale: any) => {
-            setEditSaleTarget(sale);
-            setEditSheetOpen(true);
-          }}
-        />
+        {canManage && (
+          <ReportButtons
+            disabled={!sales.data?.meta.total}
+            onExport={(format) =>
+              SalesService.export(workspaceUid, query, format)
+            }
+          />
+        )}
       </div>
 
-      <SaleSheet
-        open={sheetOpen}
-        sale={selectedSale}
-        onClose={() => {
-          setSheetOpen(false);
-          setSelectedSale(null);
+      <SalesFilters
+        filters={filters}
+        options={options.data?.data ?? null}
+        onChange={(changes) => {
+          setFilters((current) => ({ ...current, ...changes }));
+          goToFirstPage();
         }}
-        onUpdateCommissionStatus={handleUpdateCommissionStatus}
-        onDeleteSale={handleDeleteSale}
+        onClear={() => {
+          setFilters({});
+          goToFirstPage();
+        }}
       />
 
+      {sales.hasError || summary.hasError ? (
+        <ListState
+          icon={AlertCircle}
+          title="No se pudieron cargar las ventas"
+          action={{ label: "Reintentar", onClick: reload }}
+        />
+      ) : !sales.data || !summary.data ? (
+        <Skeleton className="h-96 w-full rounded-2xl" />
+      ) : (
+        <SectionTabs
+          main={
+            <>
+              <SalesSummary summary={summary.data.data} />
+              <DataTable
+                columns={columns}
+                data={sales.data.data}
+                manualPagination
+                manualFiltering
+                pageCount={sales.data.meta.last_page}
+                pagination={pagination}
+                onPaginationChange={setPagination}
+                globalFilter={search}
+                onGlobalFilterChange={(value) => {
+                  setSearch(value);
+                  goToFirstPage();
+                }}
+              />
+            </>
+          }
+          metrics={<TopServices summary={summary.data.data} />}
+        />
+      )}
 
-
-      <EditSaleSheet
-        open={editSheetOpen}
-        sale={editSaleTarget}
-        onClose={() => {
-          setEditSheetOpen(false);
-          setEditSaleTarget(null);
-        }}
-        onEditSaleDetails={editSaleDetails}
-        workspaceUid={workspaceUid}
-      />
-      
+      {panel?.type === "view" && (
+        <SaleSheet
+          workspaceUid={workspaceUid}
+          sale={panel.sale}
+          onClose={() => setPanel(null)}
+          {...(canManage && {
+            onEdit: () => setPanel({ ...panel, type: "edit" }),
+            onDelete: () => setPanel({ ...panel, type: "delete" }),
+          })}
+        />
+      )}
+      {panel?.type === "edit" && (
+        <EditSaleSheet
+          workspaceUid={workspaceUid}
+          sale={panel.sale}
+          sellers={options.data?.data.sellers ?? []}
+          onClose={() => setPanel(null)}
+          onSaved={finish}
+        />
+      )}
+      {panel?.type === "delete" && (
+        <DeleteSaleDialog
+          workspaceUid={workspaceUid}
+          sale={panel.sale}
+          onClose={() => setPanel(null)}
+          onDeleted={finish}
+        />
+      )}
     </div>
   );
 }

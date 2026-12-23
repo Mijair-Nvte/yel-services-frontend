@@ -31,6 +31,7 @@ import {
   Link2Icon,
   Calendar1,
   BadgeDollarSign,
+  Percent,
   MessageCircleMore,
   MessagesSquare,
   Package,
@@ -164,16 +165,22 @@ export function AppSidebar(props: React.ComponentProps<typeof Sidebar>) {
 
 
     {
-      title: "Ventas y Comisiones",
+      title: "Ventas",
       url: workspace ? `/dashboard/${workspace.uid}/sales` : "#",
       icon: BadgeDollarSign,
+      requiredPermission: "view_sales",
+    },
+    {
+      title: "Comisiones",
+      url: workspace ? `/dashboard/${workspace.uid}/commissions` : "#",
+      icon: Percent,
       requiredPermission: "view_sales",
     },
     {
       title: "Vendedores",
       url: workspace ? `/dashboard/${workspace.uid}/partners` : "#",
       icon: HandCoins,
-
+      requiredPermission: "view_sales",
     },
     {
       title: "Servicios",

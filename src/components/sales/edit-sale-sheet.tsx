@@ -1,284 +1,249 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
-import {
-  Save,
-  User,
-  Mail,
-  Phone,
-  Package,
-  DollarSign,
-  UserCheck,
-  Loader2,
-} from "lucide-react";
+import { useState, type FormEvent } from "react";
+import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import {
   Sheet,
-  SheetClose,
   SheetContent,
   SheetDescription,
   SheetFooter,
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet";
+import { errorMessage, useRemoteData } from "@/hooks/sales/use-remote-data";
+import { formatMoney } from "@/lib/format";
 import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
-import { Button } from "@/components/ui/button";
-import { OrgUserService } from "@/services/org_settings/users/org-user.service";
+  SalesService,
+  type Sale,
+  type SellerOption,
+} from "@/services/org_sales/sales.service";
+import { SellerPicker } from "./seller-picker";
 
 export function EditSaleSheet({
-  open,
-  sale,
-  onClose,
-  onEditSaleDetails,
   workspaceUid,
-}: any) {
+  sale,
+  sellers,
+  onClose,
+  onSaved,
+}: {
+  workspaceUid: string;
+  sale: Sale;
+  sellers: SellerOption[];
+  onClose: () => void;
+  onSaved: () => Promise<void>;
+}) {
+  const [name, setName] = useState(sale.customer?.name ?? "");
+  const [email, setEmail] = useState(sale.customer?.email ?? "");
+  const [phone, setPhone] = useState(sale.customer?.phone ?? "");
+  const [service, setService] = useState(sale.service ?? "");
+  const [amount, setAmount] = useState(sale.total.toFixed(2));
+  const [sellerId, setSellerId] = useState(sale.seller?.id ?? null);
   const [isSaving, setIsSaving] = useState(false);
-  const [isLoadingTeam, setIsLoadingTeam] = useState(false);
-  const [teamMembers, setTeamMembers] = useState<any[]>([]);
 
-  const [editForm, setEditForm] = useState({
-    customer_name: "",
-    customer_email: "",
-    customer_phone: "",
-    product_name: "",
-    total_amount: 0,
-    seller_id: "none",
-  });
+  const total = Number(amount);
+  const changesCommission =
+    total !== sale.total || sellerId !== (sale.seller?.id ?? null);
 
-  // Cargar los miembros del equipo cuando se abre el sheet
-  useEffect(() => {
-    if (open && workspaceUid) {
-      setIsLoadingTeam(true);
-      // 🔥 1. Usamos getDirectory en lugar de team
-      OrgUserService.getDirectory(workspaceUid)
-        .then((res: any) => {
-          const teamData = res.data || res;
-          setTeamMembers(Array.isArray(teamData) ? teamData : []);
-        })
-        .catch((err) => console.error("Error al cargar equipo:", err))
-        .finally(() => setIsLoadingTeam(false));
-    }
-  }, [open, workspaceUid]);
-
-useEffect(() => {
-  if (open && sale) {
-    // Extraemos los datos del nuevo objeto customer
-    const fullName = sale.customer 
-      ? `${sale.customer.first_name || ""} ${sale.customer.last_name || ""}`.trim() 
-      : "";
-
-    setEditForm({
-      customer_name: fullName,
-      customer_email: sale.customer?.email || "",
-      customer_phone: sale.customer?.phone || "",
-      product_name: sale.product_name || "",
-      total_amount: Number(sale.total_amount) || 0,
-      seller_id: sale.seller?.id ? String(sale.seller.id) : "none",
-    });
-  }
-}, [open, sale]);
-
-  if (!sale) return null;
-
-  const handleSave = async () => {
+  const handleSubmit = async (event: FormEvent) => {
+    event.preventDefault();
     setIsSaving(true);
     try {
-      const payload = {
-        ...editForm,
-        seller_id:
-          editForm.seller_id === "none" ? null : Number(editForm.seller_id),
-      };
-
-      await onEditSaleDetails(sale.id, payload);
-      onClose();
+      await SalesService.update(workspaceUid, sale.id, {
+        customer_name: name.trim() || "Cliente",
+        customer_email: email.trim() || null,
+        customer_phone: phone.trim() || null,
+        product_name: service.trim(),
+        total_amount: total,
+        seller_id: sellerId,
+      });
+      toast.success("Venta actualizada.");
+      await onSaved();
     } catch (error) {
-      console.error("Error guardando detalles:", error);
-    } finally {
+      toast.error(errorMessage(error, "No se pudo guardar la venta."));
       setIsSaving(false);
     }
   };
 
   return (
-    <Sheet open={open} onOpenChange={(isOpen) => !isOpen && onClose()}>
-      <SheetContent className="sm:max-w-md overflow-y-auto p-0 flex flex-col bg-white shadow-2xl">
-        <SheetHeader className="space-y-1 border-b p-6 pb-4 bg-slate-50/50">
-          <SheetTitle className="text-xl">Editar Detalles de Venta</SheetTitle>
-          <SheetDescription className="text-slate-500 text-xs font-medium">
-            REF_{sale.id} • Modifica la información general del registro.
+    <Sheet open onOpenChange={(open) => !open && !isSaving && onClose()}>
+      <SheetContent className="overflow-y-auto sm:max-w-md">
+        <SheetHeader className="pr-12">
+          <SheetTitle className="text-xl">Editar venta</SheetTitle>
+          <SheetDescription>
+            Los datos del cliente se actualizan en su ficha y en todas sus
+            compras.
           </SheetDescription>
         </SheetHeader>
 
-        <div className="p-6 space-y-6 flex-1">
-          {/* SECCIÓN CLIENTE */}
-          <div className="space-y-4">
-            <h3 className="text-sm font-bold text-slate-800 border-b pb-2">
-              Información del Cliente
-            </h3>
-
-            <div className="space-y-2">
-              <label className="text-xs font-semibold text-slate-500 flex items-center gap-1.5">
-                <User className="h-3.5 w-3.5" /> Nombre
-              </label>
-              <input
-                type="text"
-                className="w-full text-sm text-slate-900 border rounded-lg px-3 py-2 bg-slate-50 focus:bg-white focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 outline-none transition-all"
-                value={editForm.customer_name}
-                onChange={(e) =>
-                  setEditForm({ ...editForm, customer_name: e.target.value })
-                }
-                placeholder="Nombre completo"
-              />
-            </div>
-
-            <div className="space-y-2">
-              <label className="text-xs font-semibold text-slate-500 flex items-center gap-1.5">
-                <Mail className="h-3.5 w-3.5" /> Correo Electrónico
-              </label>
-              <input
-                type="email"
-                className="w-full text-sm text-slate-900 border rounded-lg px-3 py-2 bg-slate-50 focus:bg-white focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 outline-none transition-all"
-                value={editForm.customer_email}
-                onChange={(e) =>
-                  setEditForm({ ...editForm, customer_email: e.target.value })
-                }
-                placeholder="correo@ejemplo.com"
-              />
-            </div>
-
-            <div className="space-y-2">
-              <label className="text-xs font-semibold text-slate-500 flex items-center gap-1.5">
-                <Phone className="h-3.5 w-3.5" /> Teléfono
-              </label>
-              <input
-                type="text"
-                className="w-full text-sm text-slate-900 border rounded-lg px-3 py-2 bg-slate-50 focus:bg-white focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 outline-none transition-all"
-                value={editForm.customer_phone}
-                onChange={(e) =>
-                  setEditForm({ ...editForm, customer_phone: e.target.value })
-                }
-                placeholder="+1 234 567 8900"
-              />
-            </div>
-          </div>
-
-          {/* SECCIÓN SERVICIO Y ASIGNACIÓN */}
-          <div className="space-y-4 pt-2">
-            <h3 className="text-sm font-bold text-slate-800 border-b pb-2">
-              Detalles del Servicio
-            </h3>
-
-            <div className="space-y-2">
-              <label className="text-xs font-semibold text-slate-500 flex items-center gap-1.5">
-                <Package className="h-3.5 w-3.5" /> Producto / Servicio
-              </label>
-              <input
-                type="text"
-                className="w-full text-sm text-slate-900 border rounded-lg px-3 py-2 bg-slate-50 focus:bg-white focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 outline-none transition-all"
-                value={editForm.product_name}
-                onChange={(e) =>
-                  setEditForm({ ...editForm, product_name: e.target.value })
-                }
-                placeholder="Nombre del servicio"
-              />
-            </div>
-
-            <div className="space-y-2">
-              <label className="text-xs font-semibold text-slate-500 flex items-center gap-1.5">
-                <DollarSign className="h-3.5 w-3.5" /> Monto Cobrado (Bruto)
-              </label>
-              <div className="relative">
-                <span className="absolute left-3 top-2.5 text-slate-500 font-medium">
-                  $
-                </span>
-                <input
-                  type="number"
-                  className="w-full text-sm font-bold text-slate-900 border rounded-lg pl-7 pr-3 py-2 bg-slate-50 focus:bg-white focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 outline-none transition-all"
-                  value={editForm.total_amount}
-                  onChange={(e) =>
-                    setEditForm({
-                      ...editForm,
-                      total_amount: parseFloat(e.target.value) || 0,
-                    })
-                  }
-                />
-              </div>
-            </div>
-
-            {/* SELECCIÓN DE VENDEDOR - CORREGIDO PARA TU JSON */}
-            <div className="space-y-2 pt-2">
-              <label className="text-xs font-semibold text-slate-500 flex items-center gap-1.5">
-                <UserCheck className="h-3.5 w-3.5 text-indigo-500" /> Asignar
-                Vendedor
-              </label>
-
-              {isLoadingTeam ? (
-                <div className="h-10 border rounded-lg bg-slate-50 flex items-center px-3 text-sm text-slate-500">
-                  <Loader2 className="h-4 w-4 mr-2 animate-spin" /> Cargando
-                  equipo...
-                </div>
-              ) : (
-                <Select
-                  value={editForm.seller_id}
-                  onValueChange={(val) =>
-                    setEditForm({ ...editForm, seller_id: val })
-                  }
-                >
-                  <SelectTrigger className="w-full h-10 bg-slate-50 focus:bg-white focus:ring-indigo-500">
-                    <SelectValue placeholder="Selecciona un vendedor" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="none" className="text-slate-500 italic">
-                      Sin asignar
-                    </SelectItem>
-
-                    {/* 🔥 2. Iteramos directo sobre member porque los datos vienen planos */}
-                    {teamMembers.map((member: any) => {
-                      if (!member) return null;
-
-                      return (
-                        <SelectItem key={member.id} value={String(member.id)}>
-                          <div className="flex items-center gap-2">
-                            <span className="font-medium">{member.name}</span>
-                            <span className="text-xs text-slate-400">
-                              ({member.email})
-                            </span>
-                          </div>
-                        </SelectItem>
-                      );
-                    })}
-                  </SelectContent>
-                </Select>
+        <form id="edit-sale" onSubmit={handleSubmit} className="space-y-5 px-4">
+          <Field id="customer-name" label="Cliente">
+            <Input
+              id="customer-name"
+              value={name}
+              onChange={(event) => setName(event.target.value)}
+              disabled={!sale.customer}
+              required={!!sale.customer}
+            />
+          </Field>
+          <Field id="customer-email" label="Correo">
+            <Input
+              id="customer-email"
+              type="email"
+              value={email}
+              onChange={(event) => setEmail(event.target.value)}
+              disabled={!sale.customer}
+            />
+          </Field>
+          <Field id="customer-phone" label="Teléfono">
+            <Input
+              id="customer-phone"
+              type="tel"
+              value={phone}
+              onChange={(event) => setPhone(event.target.value)}
+              disabled={!sale.customer}
+            />
+          </Field>
+          <Field id="service" label="Producto">
+            <Input
+              id="service"
+              value={service}
+              onChange={(event) => setService(event.target.value)}
+              required
+            />
+          </Field>
+          <Field id="amount" label="Monto (USD)">
+            <Input
+              id="amount"
+              type="number"
+              min="0"
+              step="0.01"
+              value={amount}
+              onChange={(event) => setAmount(event.target.value)}
+              disabled={sale.commission_paid}
+              required
+            />
+          </Field>
+          <Field id="seller" label="Vendedor">
+            <SellerPicker
+              id="seller"
+              className="w-full"
+              // El vendedor actual siempre aparece, aunque ya no esté activo.
+              sellers={sellers.filter(
+                ({ id, can_sell }) => can_sell || id === sale.seller?.id,
               )}
-            </div>
-          </div>
-        </div>
+              value={sellerId}
+              none="Venta directa, sin vendedor"
+              notFound="No es un vendedor activo. Agrégalo primero en Vendedores."
+              onChange={setSellerId}
+              disabled={sale.commission_paid}
+            />
+          </Field>
 
-        <SheetFooter className="">
-          <Button onClick={handleSave} disabled={isSaving}>
-            {isSaving ? (
-              "Guardando..."
-            ) : (
-              <>
-                <Save className="mr-2 h-4 w-4" /> Guardar Cambios
-              </>
-            )}
+          {sale.commission_paid ? (
+            <p className="rounded-lg bg-slate-100 p-3 text-sm text-slate-700">
+              La comisión ya se pagó. Para cambiar el monto o el vendedor,
+              pásala a pendiente en Comisiones.
+            </p>
+          ) : (
+            changesCommission &&
+            amount !== "" && (
+              <CommissionChange
+                workspaceUid={workspaceUid}
+                saleId={sale.id}
+                total={total}
+                sellerId={sellerId}
+              />
+            )
+          )}
+        </form>
+
+        <SheetFooter className="border-t">
+          <Button form="edit-sale" type="submit" disabled={isSaving}>
+            {isSaving ? "Guardando…" : "Guardar cambios"}
           </Button>
-          <SheetClose asChild>
-            <Button
-              variant="outline"
-              onClick={onClose}
-              className="rounded-xl font-semibold"
-            >
-              Cancelar
-            </Button>
-          </SheetClose>
+          <Button variant="outline" onClick={onClose} disabled={isSaving}>
+            Cancelar
+          </Button>
         </SheetFooter>
       </SheetContent>
     </Sheet>
+  );
+}
+
+/** Avisa cómo quedará la comisión antes de guardar. El cálculo lo hace la API. */
+function CommissionChange({
+  workspaceUid,
+  saleId,
+  total,
+  sellerId,
+}: {
+  workspaceUid: string;
+  saleId: number;
+  total: number;
+  sellerId: number | null;
+}) {
+  const [error, setError] = useState<string | null>(null);
+  const { data } = useRemoteData(
+    `${total}-${sellerId}`,
+    async () => {
+      try {
+        const response = await SalesService.previewCommission(
+          workspaceUid,
+          saleId,
+          total,
+          sellerId,
+        );
+        setError(null);
+        return response.data;
+      } catch (cause) {
+        setError(errorMessage(cause, "No se pudo calcular la comisión."));
+        throw cause;
+      }
+    },
+    300,
+  );
+
+  if (error) {
+    return (
+      <p role="alert" className="rounded-lg bg-rose-50 p-3 text-sm text-rose-800">
+        {error}
+      </p>
+    );
+  }
+  if (!data) return null;
+
+  return (
+    <p
+      aria-live="polite"
+      className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900"
+    >
+      {data.status === "not_applicable"
+        ? "Esta venta quedará sin comisión."
+        : data.amount === 0
+          ? "La comisión quedará en $0. Defínela después en Comisiones."
+          : data.amount === data.before
+            ? `La comisión se queda en ${formatMoney(data.amount)}.`
+            : `La comisión pasará de ${formatMoney(data.before)} a ${formatMoney(data.amount)}${data.percentage === null ? "" : ` (${data.percentage} %)`}.`}
+    </p>
+  );
+}
+
+function Field({
+  id,
+  label,
+  children,
+}: {
+  id: string;
+  label: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <div className="space-y-2">
+      <Label htmlFor={id}>{label}</Label>
+      {children}
+    </div>
   );
 }

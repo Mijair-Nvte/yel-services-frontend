@@ -1,57 +1,48 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { toast } from "sonner";
-import { OrgPartnerAdminService } from "@/services/org_partners/org-partner-admin.service";
+import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  OrgPartnerAdminService,
+  type SellerFilters,
+  type SellerPage,
+} from "@/services/org_partners/org-partner-admin.service";
 
-export function useOrgPartnersAdmin(workspaceUid: string, statusFilter: string = "") {
-    const [partners, setPartners] = useState<any[]>([]);
-    const [loading, setLoading] = useState(true);
+/** Lista de vendedores. Se vuelve a pedir al cambiar un filtro e ignora las respuestas que llegan tarde. */
+export function useOrgPartnersAdmin(
+  workspaceUid: string,
+  { type, status, search, page, perPage }: SellerFilters,
+) {
+  const [result, setResult] = useState<SellerPage | null>(null);
+  const [hasError, setHasError] = useState(false);
+  const request = useRef(0);
 
-    const loadPartners = async () => {
-        setLoading(true);
-        try {
-            // Pasamos el filtro (si está vacío, el backend traerá todos)
-            const res = await OrgPartnerAdminService.list(workspaceUid, statusFilter);
-            setPartners(res.data || res || []);
-        } catch (error) {
-            toast.error("Error al cargar las solicitudes.");
-        } finally {
-            setLoading(false);
-        }
+  const load = useCallback(async () => {
+    const current = ++request.current;
+    try {
+      const response = await OrgPartnerAdminService.list(workspaceUid, {
+        type,
+        status,
+        search,
+        page,
+        perPage,
+      });
+      if (current !== request.current) return;
+      setResult(response);
+      setHasError(false);
+    } catch {
+      if (current === request.current) setHasError(true);
+    }
+  }, [workspaceUid, type, status, search, page, perPage]);
+
+  useEffect(() => {
+    // La búsqueda espera a que la persona termine de escribir.
+    const timer = setTimeout(load, search ? 300 : 0);
+    const counter = request;
+    return () => {
+      clearTimeout(timer);
+      counter.current++;
     };
+  }, [load, search]);
 
-    const approvePartner = async (partnerId: string | number) => {
-        try {
-            await OrgPartnerAdminService.approve(workspaceUid, partnerId);
-            toast.success("Partner aprobado exitosamente.");
-            await loadPartners();
-        } catch (error: any) {
-            toast.error(error.message || "Error al aprobar al partner.");
-        }
-    };
-
-    const rejectPartner = async (partnerId: string | number) => {
-        try {
-            await OrgPartnerAdminService.reject(workspaceUid, partnerId);
-            toast.success("Solicitud rechazada.");
-            await loadPartners();
-        } catch (error: any) {
-            toast.error(error.message || "Error al rechazar al partner.");
-        }
-    };
-
-    useEffect(() => {
-        if (workspaceUid) {
-            loadPartners();
-        }
-    }, [workspaceUid, statusFilter]);
-
-    return {
-        partners,
-        loading,
-        reload: loadPartners,
-        approvePartner,
-        rejectPartner,
-    };
+  return { result, hasError, reload: load };
 }
