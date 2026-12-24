@@ -18,6 +18,7 @@ import {
   Link2,
   User,
   FolderCheck,
+  Handshake,
   Package,
   Clock,
   Cog,
@@ -82,6 +83,17 @@ export const PERMISSION_GROUPS = [
       {
         key: "manage_sales",
         label: "Gestionar Comisiones y Exportar Reportes",
+      },
+    ],
+  },
+  {
+    category: "Aliados",
+    icon: <Handshake className="w-4 h-4" />,
+    permissions: [
+      { key: "view_allies", label: "Ver Aliados y sus Solicitudes" },
+      {
+        key: "manage_allies",
+        label: "Gestionar Aliados y dar Seguimiento",
       },
     ],
   },

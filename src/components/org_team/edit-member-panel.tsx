@@ -47,6 +47,17 @@ const PERMISSION_GROUPS = [
     ],
   },
   {
+    category: "Aliados",
+    icon: <Shield className="w-4 h-4" />,
+    permissions: [
+      { key: "view_allies", label: "Ver Aliados y sus Solicitudes" },
+      {
+        key: "manage_allies",
+        label: "Gestionar Aliados y dar Seguimiento",
+      },
+    ],
+  },
+  {
     category: "Calendario y Eventos",
     icon: <Shield className="w-4 h-4" />,
     permissions: [

@@ -39,6 +39,7 @@ import {
   ShieldCheck,
   KanbanSquare,
   HandCoins,
+  Handshake,
   FileText,
   SquareTerminal,
   BriefcaseBusiness,
@@ -181,6 +182,12 @@ export function AppSidebar(props: React.ComponentProps<typeof Sidebar>) {
       url: workspace ? `/dashboard/${workspace.uid}/partners` : "#",
       icon: HandCoins,
       requiredPermission: "view_sales",
+    },
+    {
+      title: "Aliados",
+      url: workspace ? `/dashboard/${workspace.uid}/allies` : "#",
+      icon: Handshake,
+      requiredPermission: "view_allies",
     },
     {
       title: "Servicios",
